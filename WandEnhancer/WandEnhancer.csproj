@@ -185,4 +185,59 @@
       <EmbeddedResource Include="..\web-panel\dist\**\*.*" Condition="Exists('..\web-panel\dist\index.html')">
         <LogicalName>remote-panel/dist/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
       </EmbeddedResource>
+    </ItemGroup>
+    <ItemGroup>
+      <EmbeddedResource Include="Patches\*.js">
+        <LogicalName>patches/%(Filename)%(Extension)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+    
+    <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+    <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
+      <PropertyGroup>
+        <ErrorText>This project references NuGet package(s) that are missing on this computer. Enable NuGet Package Restore to download them.  For more information, see http://microsoft.com missing file is {0}.</ErrorText>
+      </PropertyGroup>
+      <Error Condition="!Exists('..\packages\ILRepack.2.0.41\build\ILRepack.props')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\ILRepack.2.0.41\build\ILRepack.props'))" />
+    </Target>
+
+    <Target Name="StampBuild" BeforeTargets="CoreCompile">
+        <Exec Command="git -C &quot;$(MSBuildProjectDirectory)&quot; describe --always --dirty --match=nothing 2&gt;nul"
+              ConsoleToMSBuild="true" ContinueOnError="true"
+              StandardOutputImportance="low" IgnoreStandardErrorWarningFormat="true">
+            <Output TaskParameter="ConsoleOutput" PropertyName="BuildStamp" />
+            <Output TaskParameter="ExitCode" PropertyName="GitExitCode" />
+        </Exec>
+
+        <PropertyGroup>
+            <BuildStamp Condition="'$(GitExitCode)' != '0'"></BuildStamp>
+            <BuildStampFile>$(IntermediateOutputPath)BuildStamp.cs</BuildStampFile>
+        </PropertyGroup>
+
+        <WriteLinesToFile File="$(BuildStampFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                          Lines="namespace WandEnhancer { internal static class BuildStamp { public const string Value = &quot;$(BuildStamp)&quot;%3B } }" />
+
+        <ItemGroup>
+            <Compile Include="$(BuildStampFile)" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="ILRepack" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+        <PropertyGroup>
+            <ILRepackExe>..\packages\ILRepack.2.0.41\tools\ILRepack.exe</ILRepackExe>
+            <MainAssembly>$(OutputPath)$(AssemblyName).exe</MainAssembly>
+        </PropertyGroup>
+
+        <ItemGroup>
+        <AssemblyList Include="$(OutputPath)*.dll" />
+        </ItemGroup>
+
+        <PropertyGroup>
+            <DllList>@(AssemblyList->'&quot;%(FullPath)&quot;', ' ')</DllList>
+        </PropertyGroup>
+
+        <Delete Files="$(OutputPath)$(AssemblyName).pdb" ContinueOnError="true" />
+        <Exec Command="&quot;$(ILRepackExe)&quot; /allowMultiple /copyattrs /out:&quot;$(OutputPath)$(AssemblyName).exe&quot; &quot;$(MainAssembly)&quot; $(DllList)" />
+        <Delete Files="@(AssemblyList)" ContinueOnError="true" />
+    </Target>
+</Project>
 
